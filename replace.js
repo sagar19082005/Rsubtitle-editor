@@ -1,0 +1,1 @@
+﻿const fs = require('fs'); let code = fs.readFileSync('server/ffmpegUtils.js', 'utf8'); code = code.replace(if (ev.color && ev.color !== '&HFFFFFF&') {, if (ev.color) {); code = code.replace(if (ev.size && ev.size !== 36) {, if (ev.size) {); code = code.replace(if (ev.bgColor && ev.bgColor !== '&H00000000') {, if (ev.bgColor) {); fs.writeFileSync('server/ffmpegUtils.js', code);

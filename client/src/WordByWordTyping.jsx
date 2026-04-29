@@ -16,7 +16,8 @@ const WordByWordTyping = ({
   draggableMode = false,
   onWordDragStop = null,
   onDragStop = null,
-  isPlaying = false
+  isPlaying = false,
+  selectedWordIndex = null
 }) => {
   const [visibleWords, setVisibleWords] = useState([]);
   const [activeWordIndexState, setActiveWordIndexState] = useState(-1);
@@ -51,12 +52,16 @@ const WordByWordTyping = ({
     let visible = [];
     const type = segment.type || segment.subtitleType || 'typing-word';
     
-    if (enableInteraction || !isPlaying) {
+    if (type === 'word-type') {
+      if (enableInteraction && selectedWordIndex !== null && segment.words[selectedWordIndex]) {
+        visible = [segment.words[selectedWordIndex]];
+      } else {
+        const idxToShow = activeIdx >= 0 ? activeIdx : 0;
+        visible = [segment.words[idxToShow]];
+      }
+    } else if (enableInteraction || !isPlaying) {
       // Show full sentence when paused for styling
       visible = segment.words;
-    } else if (type === 'word-type') {
-      // Only the currently spoken word
-      visible = segment.words.filter(w => videoCurrentTime >= w.start && videoCurrentTime < w.end);
     } else if (type === 'typing-word') {
       // Progressive typing
       visible = segment.words.filter(w => videoCurrentTime >= w.start);
@@ -66,7 +71,11 @@ const WordByWordTyping = ({
     }
 
     setVisibleWords(visible);
-  }, [segment, videoCurrentTime, isPlaying, enableInteraction]);
+  }, [segment, videoCurrentTime, isPlaying, enableInteraction, selectedWordIndex]);
+
+  useEffect(() => {
+    calculateVisibleWords();
+  }, [calculateVisibleWords]);
 
   const getWordStyle = useCallback((word) => {
     const wordStyle = word.customStyle || {};
@@ -76,16 +85,39 @@ const WordByWordTyping = ({
     const font = wordStyle.fontFamily || wordStyle.font || defaults.fontFamily || 'Arial';
     const size = wordStyle.size || defaults.fontSize || 36;
     const fontWeight = wordStyle.fontWeight || defaults.fontWeight || 'normal';
-    const bgColor = wordStyle.backgroundColor || 'transparent';
-    const padding = wordStyle.backgroundColor && wordStyle.backgroundColor !== 'transparent' ? '4px 8px' : '0px';
-    const borderRadius = wordStyle.backgroundColor && wordStyle.backgroundColor !== 'transparent' ? '6px' : '0px';
+    let baseBgColor = wordStyle.backgroundColor;
+    let bgOpacity = wordStyle.backgroundOpacity !== undefined ? wordStyle.backgroundOpacity / 100 : undefined;
+
+    if (!baseBgColor || baseBgColor === 'transparent') {
+        const segmentType = segment?.type || segment?.subtitleType || 'typing-word';
+        if (wordStyle.backgroundOpacity !== undefined) {
+            baseBgColor = defaults.backgroundColor || '#000000';
+        } else if (segmentType === 'word-type' && defaults.backgroundOpacity !== 0) {
+            baseBgColor = defaults.backgroundColor || '#000000';
+            bgOpacity = bgOpacity !== undefined ? bgOpacity : (defaults.backgroundOpacity ?? 60) / 100;
+        } else {
+            baseBgColor = 'transparent';
+            bgOpacity = 0;
+        }
+    }
+    
+    // Default opacity fallback if color was provided but opacity wasn't
+    if (bgOpacity === undefined) bgOpacity = 1;
+
+    let finalBgColor = baseBgColor;
+    if (baseBgColor !== 'transparent' && baseBgColor.startsWith('#')) {
+       finalBgColor = `rgba(${hexToRgb(baseBgColor).join(',')}, ${bgOpacity})`;
+    }
+
+    const padding = baseBgColor !== 'transparent' ? '4px 8px' : '0px';
+    const borderRadius = baseBgColor !== 'transparent' ? '6px' : '0px';
 
     return {
       color,
       fontFamily: font,
       fontSize: `${size}px`,
       fontWeight,
-      backgroundColor: bgColor,
+      backgroundColor: finalBgColor,
       padding,
       borderRadius,
     };
@@ -118,6 +150,10 @@ const WordByWordTyping = ({
 
   const containerBgColor = segment?.backgroundColor || '#000000';
   const containerBgOpacity = (segment?.backgroundOpacity ?? 60) / 100;
+  const segmentType = segment?.type || segment?.subtitleType || 'typing-word';
+  
+  // In word-type mode, the background should move with the individual word, not stay on the fixed container
+  const actualContainerBg = segmentType === 'word-type' ? 'transparent' : `rgba(${hexToRgb(containerBgColor).join(',')}, ${containerBgOpacity})`;
   
   return (
     <div className="absolute inset-0 pointer-events-none flex justify-center items-end pb-[15%]">
@@ -126,7 +162,7 @@ const WordByWordTyping = ({
           ref={containerRef}
           className={`word-typing-container w-max max-w-[95%] pointer-events-auto ${draggableMode ? '' : 'cursor-grab active:cursor-grabbing hover:scale-105 transition-transform'}`}
           style={{
-          background: `rgba(${hexToRgb(containerBgColor).join(',')}, ${containerBgOpacity})`,
+          background: actualContainerBg,
           borderRadius: '8px',
           padding: '12px',
           display: 'flex',
@@ -145,19 +181,27 @@ const WordByWordTyping = ({
           const wordY = word.customStyle?.yPx || 0;
           const mapKey = `${word.text}-${index}-${word.start}`;
 
+          const activeColor = segment.activeColor || '#34d399'; // Emerald default
+
+          const scaleStr = isActive && showActiveAnimation ? 'scale(1.1)' : '';
+          const translateStr = !draggableMode && (wordX !== 0 || wordY !== 0) ? `translate(${wordX}px, ${wordY}px)` : '';
+          const transformValue = `${translateStr} ${scaleStr}`.trim();
+
           const wordEl = (
             <span
               key={mapKey}
-              className={`word-span ${isActive && showActiveAnimation ? 'text-shadow-active scale-110' : ''}`}
+              className={`word-span ${isActive && showActiveAnimation ? 'text-shadow-active' : ''}`}
               onClick={(e) => handleWordClick(wordIndex, e)}
               style={{
                 ...wordStyle,
+                color: (isActive && showActiveAnimation && segmentType === 'word-studio') ? activeColor : wordStyle.color,
                 display: 'inline-block',
                 whiteSpace: 'nowrap',
                 transition: draggableMode ? 'none' : 'all 0.2s ease',
                 cursor: draggableMode ? 'grab' : (enableInteraction ? 'pointer' : 'default'),
+                transform: transformValue || undefined,
                 ...(isActive && showActiveAnimation && {
-                  textShadow: '0px 0px 10px rgba(255, 255, 255, 0.8)',
+                  textShadow: segmentType === 'word-studio' ? `0px 0px 10px ${activeColor}b3` : '0px 0px 10px rgba(255, 255, 255, 0.8)',
                 }),
               }}
             >
@@ -172,6 +216,7 @@ const WordByWordTyping = ({
                  key={mapKey}
                  nodeRef={wordRef}
                  position={{x: wordX, y: wordY}}
+                 onStart={(e) => handleWordClick(wordIndex, e)}
                  onStop={(e, data) => {
                     e.stopPropagation();
                     if (onWordDragStop) onWordDragStop(wordIndex, e, data);

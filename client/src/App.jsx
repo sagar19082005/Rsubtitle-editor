@@ -28,7 +28,7 @@ export default function App() {
   };
 
   const activeSub = subtitles.find(s => currentTime >= s.start && currentTime < s.end);
-  const previewSub = !isPlaying && selectedSubIndex !== null ? subtitles[selectedSubIndex] : activeSub;
+  const previewSub = (customizationMode || !isPlaying) && selectedSubIndex !== null ? subtitles[selectedSubIndex] : activeSub;
 
   useEffect(() => {
     if (isPlaying && activeSubRef.current && subtitleListRef.current) {
@@ -136,8 +136,8 @@ export default function App() {
                     ref={isActive ? activeSubRef : null}
                     onClick={() => {
                       setSelectedSubIndex(index);
+                      setSelectedWordIndex(0);
                       setCustomizationMode(false);
-                      setSelectedWordIndex(null);
                       if (videoRef.current) {
                         videoRef.current.currentTime = sub.start;
                         setCurrentTime(sub.start);
@@ -209,6 +209,7 @@ export default function App() {
                              segmentDefaultStyle={previewSub}
                              enableInteraction={customizationMode}
                              isPlaying={isPlaying}
+                             selectedWordIndex={selectedWordIndex}
                              onWordClick={(idx) => {
                                  if (customizationMode) {
                                      setSelectedSubIndex(previewSub.id);
@@ -262,7 +263,14 @@ export default function App() {
                      Segment Options
                    </button>
                    <button 
-                      onClick={() => setCustomizationMode(true)}
+                      onClick={() => {
+                          setCustomizationMode(true);
+                          if (selectedWordIndex === null) setSelectedWordIndex(0);
+                          if (videoRef.current) {
+                              videoRef.current.pause();
+                              setIsPlaying(false);
+                          }
+                      }}
                       className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-all ${customizationMode ? 'bg-indigo-500/20 text-indigo-400 shadow-[0_0_10px_rgba(99,102,241,0.2)] border border-indigo-500/20' : 'text-slate-400 hover:text-white'}`}
                    >
                      Word Editor
@@ -326,13 +334,13 @@ export default function App() {
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className={`grid ${subtitles[selectedSubIndex].type === 'word-studio' ? 'grid-cols-3' : 'grid-cols-2'} gap-3`}>
                       <div className="space-y-1.5">
                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Text Fill</label>
                         <div className="h-9 w-full rounded-lg overflow-hidden border border-white/10 p-0.5 bg-black/40 hover:border-white/20 transition-colors">
                            <input 
                              type="color" 
-                             value={subtitles[selectedSubIndex].color}
+                             value={subtitles[selectedSubIndex].color || '#ffffff'}
                              onChange={(e) => updateSelectedSubtitle('color', e.target.value)}
                              className="w-full h-full cursor-pointer rounded-md border-0 bg-transparent p-0 block"
                            />
@@ -344,12 +352,26 @@ export default function App() {
                         <div className="h-9 w-full rounded-lg overflow-hidden border border-white/10 p-0.5 bg-black/40 hover:border-white/20 transition-colors">
                            <input 
                              type="color" 
-                             value={subtitles[selectedSubIndex].backgroundColor}
+                             value={subtitles[selectedSubIndex].backgroundColor || '#000000'}
                              onChange={(e) => updateSelectedSubtitle('backgroundColor', e.target.value)}
                              className="w-full h-full cursor-pointer rounded-md border-0 bg-transparent p-0 block"
                            />
                         </div>
                       </div>
+
+                      {subtitles[selectedSubIndex].type === 'word-studio' && (
+                        <div className="space-y-1.5">
+                          <label className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest">Active Fill</label>
+                          <div className="h-9 w-full rounded-lg overflow-hidden border border-emerald-500/30 p-0.5 bg-black/40 hover:border-emerald-400/50 transition-colors shadow-[0_0_10px_rgba(52,211,153,0.1)]">
+                             <input 
+                               type="color" 
+                               value={subtitles[selectedSubIndex].activeColor || '#34d399'}
+                               onChange={(e) => updateSelectedSubtitle('activeColor', e.target.value)}
+                               className="w-full h-full cursor-pointer rounded-md border-0 bg-transparent p-0 block"
+                             />
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl grid grid-cols-2 gap-4 items-center">
@@ -434,9 +456,48 @@ export default function App() {
                            <div className="bg-black/30 border border-indigo-500/30 p-4 rounded-xl space-y-4">
                               <div className="flex flex-col items-center text-center mb-2">
                                 <span className="text-[9px] font-bold text-indigo-400 uppercase tracking-widest mb-1.5">Inspecting Word</span>
-                                <span className="text-lg font-black text-white bg-white/5 border border-white/10 px-4 py-1.5 rounded-lg shadow-inner block w-full truncate">
-                                  "{subtitles[selectedSubIndex].words?.[selectedWordIndex]?.text}"
-                                </span>
+                                <div className="flex items-center justify-between w-full bg-white/5 border border-white/10 rounded-lg shadow-inner px-2 py-1.5">
+                                  <button 
+                                    onClick={(e) => {
+                                      if (e.target) e.target.blur();
+                                      const newIdx = Math.max(0, selectedWordIndex - 1);
+                                      setSelectedWordIndex(newIdx);
+                                      const wordStart = subtitles[selectedSubIndex].words?.[newIdx]?.start;
+                                      if (wordStart !== undefined && videoRef.current) {
+                                        videoRef.current.currentTime = wordStart;
+                                        videoRef.current.pause();
+                                        setIsPlaying(false);
+                                        setCurrentTime(wordStart);
+                                      }
+                                    }}
+                                    disabled={selectedWordIndex === 0}
+                                    className="p-1 hover:bg-white/10 rounded text-slate-400 hover:text-white disabled:opacity-30 transition-colors"
+                                  >
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15 18l-6-6 6-6"/></svg>
+                                  </button>
+                                  <span className="text-lg font-black text-white px-2 truncate">
+                                    "{subtitles[selectedSubIndex].words?.[selectedWordIndex]?.text}"
+                                  </span>
+                                  <button 
+                                    onClick={(e) => {
+                                      if (e.target) e.target.blur();
+                                      const maxIdx = (subtitles[selectedSubIndex].words?.length || 1) - 1;
+                                      const newIdx = Math.min(maxIdx, selectedWordIndex + 1);
+                                      setSelectedWordIndex(newIdx);
+                                      const wordStart = subtitles[selectedSubIndex].words?.[newIdx]?.start;
+                                      if (wordStart !== undefined && videoRef.current) {
+                                        videoRef.current.currentTime = wordStart;
+                                        videoRef.current.pause();
+                                        setIsPlaying(false);
+                                        setCurrentTime(wordStart);
+                                      }
+                                    }}
+                                    disabled={selectedWordIndex === (subtitles[selectedSubIndex].words?.length || 1) - 1}
+                                    className="p-1 hover:bg-white/10 rounded text-slate-400 hover:text-white disabled:opacity-30 transition-colors"
+                                  >
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 18l6-6-6-6"/></svg>
+                                  </button>
+                                </div>
                               </div>
                               
                               <div className="grid grid-cols-2 gap-3 pt-2">
@@ -456,11 +517,23 @@ export default function App() {
                                     <div className="h-9 w-full rounded-lg overflow-hidden border border-white/10 p-0.5 bg-black hover:border-indigo-500/50 transition-colors">
                                        <input 
                                          type="color" 
-                                         value={subtitles[selectedSubIndex].words?.[selectedWordIndex]?.customStyle?.backgroundColor || subtitles[selectedSubIndex].backgroundColor || 'transparent'}
+                                         value={subtitles[selectedSubIndex].words?.[selectedWordIndex]?.customStyle?.backgroundColor || subtitles[selectedSubIndex].backgroundColor || '#000000'}
                                          onChange={(e) => updateSelectedWordStyle('backgroundColor', e.target.value)}
                                          className="w-full h-full cursor-pointer rounded-md border-0 bg-transparent p-0 block"
                                        />
                                     </div>
+                                    <div className="flex justify-between items-center pt-2">
+                                      <label className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Box Opacity</label>
+                                      <span className="text-[9px] font-mono text-indigo-400">
+                                        {subtitles[selectedSubIndex].words?.[selectedWordIndex]?.customStyle?.backgroundOpacity ?? 100}%
+                                      </span>
+                                    </div>
+                                    <input 
+                                      type="range" min="0" max="100"
+                                      value={subtitles[selectedSubIndex].words?.[selectedWordIndex]?.customStyle?.backgroundOpacity ?? 100}
+                                      onChange={(e) => updateSelectedWordStyle('backgroundOpacity', Number(e.target.value))}
+                                      className="w-full h-1 bg-white/10 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                                    />
                                   </div>
                                 </div>
                                 <div className="space-y-1.5 mt-3">
@@ -510,6 +583,8 @@ export default function App() {
                                    updateSelectedWordStyle('color', undefined);
                                    updateSelectedWordStyle('size', undefined);
                                    updateSelectedWordStyle('fontWeight', undefined);
+                                   updateSelectedWordStyle('backgroundColor', undefined);
+                                   updateSelectedWordStyle('backgroundOpacity', undefined);
                                    updateSelectedWordStyle('xPx', undefined);
                                    updateSelectedWordStyle('yPx', undefined);
                                 }}
@@ -517,6 +592,29 @@ export default function App() {
                               >
                                 Revoke Overrides
                               </button>
+
+                               {selectedWordIndex < (subtitles[selectedSubIndex].words?.length || 1) - 1 && (
+                                 <button 
+                                   onClick={(e) => {
+                                     if (e.currentTarget) e.currentTarget.blur();
+                                     const maxIdx = (subtitles[selectedSubIndex].words?.length || 1) - 1;
+                                     const newIdx = Math.min(maxIdx, selectedWordIndex + 1);
+                                     setSelectedWordIndex(newIdx);
+                                     const wordStart = subtitles[selectedSubIndex].words?.[newIdx]?.start;
+                                     if (wordStart !== undefined && videoRef.current) {
+                                       videoRef.current.currentTime = wordStart;
+                                       videoRef.current.pause();
+                                       setIsPlaying(false);
+                                       setCurrentTime(wordStart);
+                                     }
+                                   }}
+                                   className="w-full py-3 bg-emerald-500/20 hover:bg-emerald-500/30 active:bg-emerald-500/40 text-emerald-400 text-sm font-bold rounded-lg border border-emerald-500/30 transition-all mt-4 shadow-[0_0_15px_rgba(16,185,129,0.1)] flex justify-center items-center gap-2"
+                                 >
+                                   Set & Next Word
+                                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M9 18l6-6-6-6"/></svg>
+                                 </button>
+                               )}
+
                            </div>
                          ) : (
                            <div className="bg-black/20 border border-white/5 rounded-xl py-10 px-6 flex flex-col items-center text-center opacity-70">

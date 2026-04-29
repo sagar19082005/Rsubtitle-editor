@@ -52,7 +52,9 @@ export function useSubtitleState(videoRef) {
         x: 50,
         y: 80,
         ...globalSettings,
-        words: seg.words?.map(w => ({ ...w, customStyle: {} })) || []
+        words: (seg.words || [])
+          .filter(w => w.text && w.text.trim() !== '')
+          .map(w => ({ ...w, customStyle: {} }))
       }));
       setSubtitles(initializedSegments);
       if (initializedSegments.length > 0) setSelectedSubIndex(0);

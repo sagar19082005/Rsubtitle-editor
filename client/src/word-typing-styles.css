@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Word-by-Word Typing Effect Styles
  * Progressive word reveal with smooth animations
  */
@@ -13,6 +13,16 @@
   line-height: 1.4;
   vertical-align: baseline;
   transition: background 0.2s ease, transform 0.2s ease;
+}
+
+/* Word-reveal specific span — no extra margin so gap is controlled by container only */
+.word-reveal-word {
+  display: inline-block;
+  white-space: nowrap;
+  padding: 0;
+  margin: 0;
+  line-height: 1.4;
+  vertical-align: baseline;
 }
 
 /* Animation applied ONLY when word first appears via class */
@@ -40,6 +50,73 @@
     transform: translateY(0) scale(1);
   }
 }
+
+/* ===== WORD REVEAL (BUILD-UP) ANIMATION ===== */
+/* Each word occupies its fixed position from the start.
+   Hidden words are invisible but still take up layout space.
+   When revealed they spring into view with a pop animation. */
+
+.word-reveal-hidden {
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.word-reveal-visible {
+  animation: wordRevealIn 0.4s ease forwards;
+}
+
+@keyframes wordRevealIn {
+  0%   { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+/* Active (currently spoken) word glow in reveal mode */
+.word-reveal-active {
+  animation: wordRevealIn 0.4s ease forwards;
+}
+
+/* ===== WORD CARDS ANIMATION ===== */
+/* Outer wrapper handles position (translate). Inner element handles pop (scale+opacity only). */
+.word-card-pop {
+  animation: wordCardPop 0.5s ease-out forwards;
+  transform-origin: center bottom;
+}
+
+@keyframes wordCardPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.85) translateY(10px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.03) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* For positioned words - animation should NOT override the custom transform from inline style */
+.word-card-pop-positioned {
+  animation: wordCardPopPositioned 0.5s ease-out forwards;
+  transform-origin: center bottom;
+}
+
+@keyframes wordCardPopPositioned {
+  0% {
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Text shadow glow for active word in karaoke/studio mode */
 
 /* Hover effect for interactive word selection */
 .word-span:hover,

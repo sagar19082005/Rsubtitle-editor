@@ -108,6 +108,13 @@ export function useSubtitleState(videoRef) {
   const updateSelectedWordStyle = useCallback((key, value, specificWordIndex = null) => {
     const targetIdx = specificWordIndex !== null ? specificWordIndex : selectedWordIndex;
     if (selectedSubIndex === null || targetIdx === null) return;
+    
+    // Ensure position values are numbers
+    let finalValue = value;
+    if ((key === 'xPx' || key === 'yPx') && value !== undefined) {
+      finalValue = Number(value);
+    }
+    
     setSubtitles(prev => {
       const newSubs = [...prev];
       const seg = { ...newSubs[selectedSubIndex] };
@@ -117,7 +124,7 @@ export function useSubtitleState(videoRef) {
           ...seg.words[targetIdx],
           customStyle: {
             ...seg.words[targetIdx].customStyle,
-            [key]: value
+            [key]: finalValue
           }
         };
         newSubs[selectedSubIndex] = seg;

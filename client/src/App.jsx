@@ -27,7 +27,9 @@ export default function App() {
     if (videoRef.current) setCurrentTime(videoRef.current.currentTime);
   };
 
-  const activeSub = subtitles.find(s => currentTime >= s.start && currentTime < s.end);
+  // Use the last matching segment â€” transcription can produce overlapping segments;
+  // showing the most recently started one avoids two subtitles appearing at once.
+  const activeSub = subtitles.filter(s => currentTime >= s.start && currentTime < s.end).at(-1);
   const previewSub = (customizationMode || !isPlaying) && selectedSubIndex !== null ? subtitles[selectedSubIndex] : activeSub;
 
   useEffect(() => {
@@ -165,6 +167,64 @@ export default function App() {
           </div>
         </aside>
 
+        {/* Words Panel â€” appears beside Captions when word-cards type is selected */}
+        {selectedSubIndex !== null && subtitles[selectedSubIndex]?.type === 'word-cards' && (() => {
+          const seg = subtitles[selectedSubIndex];
+          const words = seg?.words || [];
+          return (
+            <aside className="w-52 shrink-0 border-r border-white/[0.06] bg-black/20 flex flex-col backdrop-blur-md">
+              <div className="p-4 border-b border-white/[0.04] flex items-center gap-2 bg-white/[0.01]">
+                <Type size={14} className="text-purple-400" />
+                <h2 className="text-sm font-bold text-slate-200">Words</h2>
+                <span className="ml-auto text-[10px] font-mono font-medium bg-white/10 px-2 py-0.5 rounded text-slate-400">
+                  {words.length}
+                </span>
+              </div>
+              <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5 custom-scrollbar">
+                {words.map((word, wIdx) => {
+                  const isActiveWord = currentTime >= word.start && currentTime < (words[wIdx + 1]?.start ?? seg.end);
+                  const isSelected = selectedWordIndex === wIdx;
+                  const cs = word.customStyle || {};
+                  const isCustomized = cs.xPx !== undefined || cs.yPx !== undefined || cs.color !== undefined || cs.backgroundColor !== undefined || cs.size !== undefined || cs.fontFamily !== undefined || cs.fontWeight !== undefined;
+                  return (
+                    <div
+                      key={wIdx}
+                      onClick={() => {
+                        setSelectedWordIndex(wIdx);
+                        setCustomizationMode(true);
+                        if (videoRef.current) {
+                          videoRef.current.currentTime = word.start;
+                          videoRef.current.pause();
+                          setIsPlaying(false);
+                          setCurrentTime(word.start);
+                        }
+                      }}
+                      className={`p-2.5 rounded-xl cursor-pointer transition-all border group ${
+                        isSelected
+                          ? 'bg-purple-500/[0.08] border-purple-500/30 text-white shadow-[0_0_10px_rgba(168,85,247,0.05)]'
+                          : 'bg-white/[0.02] border-white/5 hover:bg-white/[0.04] hover:border-white/10 text-slate-400'
+                      } ${isActiveWord ? 'border-l-[3px] border-l-emerald-400' : ''}`}
+                    >
+                      <div className="flex justify-between items-center mb-1">
+                        <span className={`text-[9px] font-mono font-medium tracking-wide ${isSelected ? 'text-purple-300' : 'text-slate-500'}`}>
+                          {word.start.toFixed(2)}s
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {isCustomized && <div className="w-1.5 h-1.5 rounded-full bg-purple-400 shadow-[0_0_6px_rgba(168,85,247,0.8)]" title="Customized" />}
+                          {isActiveWord && <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />}
+                        </div>
+                      </div>
+                      <p className={`text-[13px] leading-tight font-semibold truncate ${isSelected ? 'text-white' : 'text-slate-300 group-hover:text-white'} transition-colors`}>
+                        {word.text}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </aside>
+          );
+        })()}
+
         {/* Center: Video Player Canvas */}
         <section className="flex-1 min-w-0 flex flex-col p-8 overflow-hidden bg-black/10 relative items-center justify-center">
            <div className={`relative h-full aspect-[9/16] w-auto max-w-full rounded-xl overflow-hidden shadow-[0_0_40px_rgba(0,0,0,0.5)] border border-white/10 flex items-center justify-center ${!videoUrl ? 'bg-white/[0.02] border-dashed border-white/20' : 'bg-black'}`}>
@@ -183,7 +243,7 @@ export default function App() {
                  {/* Subtitle Overlay Canvas */}
                  {previewSub && (
                    <div className="absolute inset-0 pointer-events-none overflow-hidden">
-                     {previewSub.type === 'full' || (!isPlaying && previewSub.type === 'typing-word') ? (
+                     {(!previewSub.type || previewSub.type === 'full') ? (
                           <div className="absolute inset-0 pointer-events-none flex justify-center items-end pb-[15%]">
                             <Draggable nodeRef={draggableSubRef} position={{x: previewSub.xPx || 0, y: previewSub.yPx || 0}} onStop={onDragStop} disabled={customizationMode}>
                                <div 
@@ -301,6 +361,8 @@ export default function App() {
                           <option value="typing-word">Typing Effect</option>
                           <option value="word-type">One Word at a Time</option>
                           <option value="word-studio">Word Highlight (Karaoke)</option>
+                          <option value="word-reveal">Word Reveal (Build-Up) âœ¨</option>
+                          <option value="word-cards">Word Cards (Sequential) ðŸƒ</option>
                         </select>
                       </div>
                       
@@ -334,7 +396,7 @@ export default function App() {
                       />
                     </div>
 
-                    <div className={`grid ${subtitles[selectedSubIndex].type === 'word-studio' ? 'grid-cols-3' : 'grid-cols-2'} gap-3`}>
+                    <div className={`grid ${(subtitles[selectedSubIndex].type === 'word-studio' || subtitles[selectedSubIndex].type === 'word-reveal') ? 'grid-cols-3' : 'grid-cols-2'} gap-3`}>
                       <div className="space-y-1.5">
                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Text Fill</label>
                         <div className="h-9 w-full rounded-lg overflow-hidden border border-white/10 p-0.5 bg-black/40 hover:border-white/20 transition-colors">
@@ -359,7 +421,7 @@ export default function App() {
                         </div>
                       </div>
 
-                      {subtitles[selectedSubIndex].type === 'word-studio' && (
+                      {(subtitles[selectedSubIndex].type === 'word-studio' || subtitles[selectedSubIndex].type === 'word-reveal') && (
                         <div className="space-y-1.5">
                           <label className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest">Active Fill</label>
                           <div className="h-9 w-full rounded-lg overflow-hidden border border-emerald-500/30 p-0.5 bg-black/40 hover:border-emerald-400/50 transition-colors shadow-[0_0_10px_rgba(52,211,153,0.1)]">
@@ -406,7 +468,7 @@ export default function App() {
                          onClick={(e) => {
                            const btn = e.currentTarget;
                            const originalText = btn.innerText;
-                           btn.innerText = "✓ Applied to Line";
+                           btn.innerText = "âœ“ Applied to Line";
                            btn.classList.add("bg-emerald-500/20", "text-emerald-400", "border-emerald-500/50");
                            setTimeout(() => {
                              btn.innerText = originalText;
@@ -422,7 +484,7 @@ export default function App() {
                            applyGlobalSettings();
                            const btn = e.currentTarget;
                            const originalText = btn.innerText;
-                           btn.innerText = "✓ Applied to Entire Video";
+                           btn.innerText = "âœ“ Applied to Entire Video";
                            btn.classList.add("bg-emerald-500/20", "text-emerald-400", "border-emerald-500/50");
                            setTimeout(() => {
                              btn.innerText = originalText;
@@ -435,199 +497,170 @@ export default function App() {
                        </button>
                     </div>
                   </div>
-                ) : (
-                   /* Word Studio Mode */
+                 ) : (
+                   /* â”€â”€ Word Editor â”€â”€ mirrors Segment Options exactly â”€â”€ */
                    <div className="space-y-5">
                      {(!subtitles[selectedSubIndex].type || subtitles[selectedSubIndex].type === 'full') ? (
                        <div className="bg-rose-500/[0.08] border border-rose-500/20 p-4 rounded-xl flex flex-col items-center text-center space-y-3">
-                          <Grid3X3 size={24} className="text-rose-400 opacity-60" />
-                          <p className="text-rose-300 text-xs font-medium">To edit individual words, this segment must use an animated mode.</p>
-                          <button 
-                             onClick={() => updateSelectedSubtitle('type', 'word-studio')}
-                             className="px-4 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 rounded-lg text-xs font-bold transition-all w-full"
-                          >
-                            Convert to Word Highlight
-                          </button>
+                         <Grid3X3 size={24} className="text-rose-400 opacity-60" />
+                         <p className="text-rose-300 text-xs font-medium">To edit individual words, this segment must use an animated mode.</p>
+                         <button onClick={() => updateSelectedSubtitle('type', 'word-studio')}
+                           className="px-4 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 rounded-lg text-xs font-bold transition-all w-full">
+                           Convert to Word Highlight
+                         </button>
                        </div>
-                     ) : (
-                       <div className="space-y-5">
-                         
-                         {selectedWordIndex !== null ? (
-                           <div className="bg-black/30 border border-indigo-500/30 p-4 rounded-xl space-y-4">
-                              <div className="flex flex-col items-center text-center mb-2">
-                                <span className="text-[9px] font-bold text-indigo-400 uppercase tracking-widest mb-1.5">Inspecting Word</span>
-                                <div className="flex items-center justify-between w-full bg-white/5 border border-white/10 rounded-lg shadow-inner px-2 py-1.5">
-                                  <button 
-                                    onClick={(e) => {
-                                      if (e.target) e.target.blur();
-                                      const newIdx = Math.max(0, selectedWordIndex - 1);
-                                      setSelectedWordIndex(newIdx);
-                                      const wordStart = subtitles[selectedSubIndex].words?.[newIdx]?.start;
-                                      if (wordStart !== undefined && videoRef.current) {
-                                        videoRef.current.currentTime = wordStart;
-                                        videoRef.current.pause();
-                                        setIsPlaying(false);
-                                        setCurrentTime(wordStart);
-                                      }
-                                    }}
-                                    disabled={selectedWordIndex === 0}
-                                    className="p-1 hover:bg-white/10 rounded text-slate-400 hover:text-white disabled:opacity-30 transition-colors"
-                                  >
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15 18l-6-6 6-6"/></svg>
-                                  </button>
-                                  <span className="text-lg font-black text-white px-2 truncate">
-                                    "{subtitles[selectedSubIndex].words?.[selectedWordIndex]?.text}"
-                                  </span>
-                                  <button 
-                                    onClick={(e) => {
-                                      if (e.target) e.target.blur();
-                                      const maxIdx = (subtitles[selectedSubIndex].words?.length || 1) - 1;
-                                      const newIdx = Math.min(maxIdx, selectedWordIndex + 1);
-                                      setSelectedWordIndex(newIdx);
-                                      const wordStart = subtitles[selectedSubIndex].words?.[newIdx]?.start;
-                                      if (wordStart !== undefined && videoRef.current) {
-                                        videoRef.current.currentTime = wordStart;
-                                        videoRef.current.pause();
-                                        setIsPlaying(false);
-                                        setCurrentTime(wordStart);
-                                      }
-                                    }}
-                                    disabled={selectedWordIndex === (subtitles[selectedSubIndex].words?.length || 1) - 1}
-                                    className="p-1 hover:bg-white/10 rounded text-slate-400 hover:text-white disabled:opacity-30 transition-colors"
-                                  >
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 18l6-6-6-6"/></svg>
-                                  </button>
-                                </div>
-                              </div>
-                              
-                              <div className="grid grid-cols-2 gap-3 pt-2">
-                                <div className="space-y-1.5">
-                                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Override Fill</label>
-                                  <div className="h-9 w-full rounded-lg overflow-hidden border border-white/10 p-0.5 bg-black hover:border-indigo-500/50 transition-colors">
-                                     <input 
-                                       type="color" 
-                                       value={subtitles[selectedSubIndex].words?.[selectedWordIndex]?.customStyle?.color || subtitles[selectedSubIndex].color || '#ffffff'}
-                                       onChange={(e) => updateSelectedWordStyle('color', e.target.value)}
-                                       className="w-full h-full cursor-pointer rounded-md border-0 bg-transparent p-0 block"
-                                     />
-                                  </div>
-                                </div>
-                                  <div className="space-y-1.5">
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Override Box</label>
-                                    <div className="h-9 w-full rounded-lg overflow-hidden border border-white/10 p-0.5 bg-black hover:border-indigo-500/50 transition-colors">
-                                       <input 
-                                         type="color" 
-                                         value={subtitles[selectedSubIndex].words?.[selectedWordIndex]?.customStyle?.backgroundColor || subtitles[selectedSubIndex].backgroundColor || '#000000'}
-                                         onChange={(e) => updateSelectedWordStyle('backgroundColor', e.target.value)}
-                                         className="w-full h-full cursor-pointer rounded-md border-0 bg-transparent p-0 block"
-                                       />
-                                    </div>
-                                    <div className="flex justify-between items-center pt-2">
-                                      <label className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Box Opacity</label>
-                                      <span className="text-[9px] font-mono text-indigo-400">
-                                        {subtitles[selectedSubIndex].words?.[selectedWordIndex]?.customStyle?.backgroundOpacity ?? 100}%
-                                      </span>
-                                    </div>
-                                    <input 
-                                      type="range" min="0" max="100"
-                                      value={subtitles[selectedSubIndex].words?.[selectedWordIndex]?.customStyle?.backgroundOpacity ?? 100}
-                                      onChange={(e) => updateSelectedWordStyle('backgroundOpacity', Number(e.target.value))}
-                                      className="w-full h-1 bg-white/10 rounded-lg appearance-none cursor-pointer accent-indigo-500"
-                                    />
-                                  </div>
-                                </div>
-                                <div className="space-y-1.5 mt-3">
-                                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Font Family</label>
-                                  <select
-                                    value={subtitles[selectedSubIndex].words?.[selectedWordIndex]?.customStyle?.fontFamily || subtitles[selectedSubIndex].fontFamily || 'Inter'}
-                                    onChange={(e) => updateSelectedWordStyle('fontFamily', e.target.value)}
-                                    className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-xs text-white outline-none focus:border-indigo-500 transition-colors"
-                                  >
-                                    <option value="Inter">Inter</option>
-                                    <option value="Arial">Arial</option>
-                                    <option value="Georgia">Georgia</option>
-                                    <option value="Verdana">Verdana</option>
-                                    <option value="Impact">Impact</option>
-                                  </select>
-                                </div>
-                                <div className="mt-3">
-                                  <label className="flex items-center gap-2 cursor-pointer bg-white/5 hover:bg-white/10 p-2.5 rounded-lg border border-white/5 transition-colors group">
-                                    <div className={`w-3.5 h-3.5 rounded flex items-center justify-center border transition-colors ${subtitles[selectedSubIndex].words?.[selectedWordIndex]?.customStyle?.fontWeight === 'bold' ? 'bg-indigo-500 border-indigo-500' : 'bg-black/40 border-white/20 group-hover:border-white/40'}`}>
-                                      {subtitles[selectedSubIndex].words?.[selectedWordIndex]?.customStyle?.fontWeight === 'bold' && <svg className="w-2.5 h-2.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7"/></svg>}
-                                    </div>
-                                    <input 
-                                      type="checkbox" 
-                                      className="hidden"
-                                      checked={subtitles[selectedSubIndex].words?.[selectedWordIndex]?.customStyle?.fontWeight === 'bold'}
-                                      onChange={(e) => updateSelectedWordStyle('fontWeight', e.target.checked ? 'bold' : 'normal')}
-                                    />
-                                    <span className="text-xs font-semibold text-slate-300">Force Bold</span>
-                                  </label>
-                                </div>
-                                <div className="pt-3">
-                                  <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">
-                                    <label>Custom Size Scale</label>
-                                    <span className="text-indigo-400">{subtitles[selectedSubIndex].words?.[selectedWordIndex]?.customStyle?.size || subtitles[selectedSubIndex].fontSize || 24}px</span>
-                                  </div>
-                                  <input 
-                                    type="range" 
-                                    min="12" max="150"
-                                    value={subtitles[selectedSubIndex].words?.[selectedWordIndex]?.customStyle?.size || subtitles[selectedSubIndex].fontSize || 24}
-                                    onChange={(e) => updateSelectedWordStyle('size', Number(e.target.value))}
-                                    className="w-full h-1 bg-white/10 rounded-lg appearance-none cursor-pointer accent-indigo-500"
-                                  />
-                                </div>
-
-                              <button 
-                                onClick={() => {
-                                   updateSelectedWordStyle('color', undefined);
-                                   updateSelectedWordStyle('size', undefined);
-                                   updateSelectedWordStyle('fontWeight', undefined);
-                                   updateSelectedWordStyle('backgroundColor', undefined);
-                                   updateSelectedWordStyle('backgroundOpacity', undefined);
-                                   updateSelectedWordStyle('xPx', undefined);
-                                   updateSelectedWordStyle('yPx', undefined);
-                                }}
-                                className="w-full py-2 bg-rose-500/10 hover:bg-rose-500/20 active:bg-rose-500/10 text-rose-400 text-xs font-bold rounded-lg border border-rose-500/20 transition-colors mt-2"
-                              >
-                                Revoke Overrides
-                              </button>
-
-                               {selectedWordIndex < (subtitles[selectedSubIndex].words?.length || 1) - 1 && (
-                                 <button 
-                                   onClick={(e) => {
-                                     if (e.currentTarget) e.currentTarget.blur();
-                                     const maxIdx = (subtitles[selectedSubIndex].words?.length || 1) - 1;
-                                     const newIdx = Math.min(maxIdx, selectedWordIndex + 1);
-                                     setSelectedWordIndex(newIdx);
-                                     const wordStart = subtitles[selectedSubIndex].words?.[newIdx]?.start;
-                                     if (wordStart !== undefined && videoRef.current) {
-                                       videoRef.current.currentTime = wordStart;
-                                       videoRef.current.pause();
-                                       setIsPlaying(false);
-                                       setCurrentTime(wordStart);
-                                     }
-                                   }}
-                                   className="w-full py-3 bg-emerald-500/20 hover:bg-emerald-500/30 active:bg-emerald-500/40 text-emerald-400 text-sm font-bold rounded-lg border border-emerald-500/30 transition-all mt-4 shadow-[0_0_15px_rgba(16,185,129,0.1)] flex justify-center items-center gap-2"
-                                 >
-                                   Set & Next Word
-                                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M9 18l6-6-6-6"/></svg>
-                                 </button>
-                               )}
-
+                     ) : selectedWordIndex === null ? (
+                       <div className="bg-black/20 border border-white/5 rounded-xl py-10 px-6 flex flex-col items-center text-center opacity-70">
+                         <div className="w-10 h-10 border border-dashed border-slate-500 rounded-full flex items-center justify-center text-slate-500 mb-3">
+                           <MousePointer2 size={16} />
+                         </div>
+                         <p className="text-[13px] font-medium text-slate-300 leading-snug">
+                           {subtitles[selectedSubIndex].type === 'word-cards'
+                             ? 'Select a word from the Words panel on the left to start styling it.'
+                             : 'Click any word in the video preview to style it independently.'}
+                         </p>
+                       </div>
+                     ) : (() => {
+                       const sub = subtitles[selectedSubIndex];
+                       const word = sub.words?.[selectedWordIndex];
+                       const cs = word?.customStyle || {};
+                       const applyWordStyle = (key, value) => updateSelectedWordStyle(key, value);
+                       const applyToAllWords = () => {
+                         const newSubs = [...subtitles];
+                         const seg = { ...newSubs[selectedSubIndex], words: newSubs[selectedSubIndex].words.map(w => ({
+                           ...w, customStyle: { ...w.customStyle, color: cs.color, backgroundColor: cs.backgroundColor,
+                             backgroundOpacity: cs.backgroundOpacity, fontFamily: cs.fontFamily,
+                             fontWeight: cs.fontWeight, size: cs.size }
+                         })) };
+                         newSubs[selectedSubIndex] = seg;
+                         setSubtitles(newSubs);
+                       };
+                       return (
+                         <div className="space-y-4 animate-in fade-in duration-200">
+                           {/* Font Family */}
+                           <div className="space-y-1.5">
+                             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Font Family</label>
+                             <select
+                               value={cs.fontFamily || sub.fontFamily || 'Inter'}
+                               onChange={(e) => applyWordStyle('fontFamily', e.target.value)}
+                               className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-xs text-white outline-none focus:border-indigo-500 transition-colors"
+                             >
+                               <option value="Inter">Inter</option>
+                               <option value="Arial">Arial</option>
+                               <option value="Georgia">Georgia</option>
+                               <option value="Verdana">Verdana</option>
+                               <option value="Impact">Impact</option>
+                             </select>
                            </div>
-                         ) : (
-                           <div className="bg-black/20 border border-white/5 rounded-xl py-10 px-6 flex flex-col items-center text-center opacity-70">
-                             <div className="w-10 h-10 border border-dashed border-slate-500 rounded-full flex items-center justify-center text-slate-500 mb-3">
-                                <MousePointer2 size={16} />
+
+                           {/* Font Size */}
+                           <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl space-y-2">
+                             <div className="flex justify-between items-center">
+                               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Font Size</label>
+                               <span className="text-[10px] font-mono text-indigo-400">{cs.size || sub.fontSize || 36}px</span>
                              </div>
-                             <p className="text-[13px] font-medium text-slate-300 leading-snug">Click directly on any word floating in the video player above to style it independently.</p>
+                             <input type="range" min="12" max="150"
+                               value={cs.size || sub.fontSize || 36}
+                               onChange={(e) => applyWordStyle('size', Number(e.target.value))}
+                               className="w-full h-1 bg-white/10 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                             />
                            </div>
-                         )}
-                       </div>
-                     )}
+
+                           {/* Text Fill + Box Fill */}
+                           <div className="grid grid-cols-2 gap-3">
+                             <div className="space-y-1.5">
+                               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Text Fill</label>
+                               <div className="h-9 w-full rounded-lg overflow-hidden border border-white/10 p-0.5 bg-black/40 hover:border-white/20 transition-colors">
+                                 <input type="color"
+                                   value={cs.color || sub.color || '#ffffff'}
+                                   onChange={(e) => applyWordStyle('color', e.target.value)}
+                                   className="w-full h-full cursor-pointer rounded-md border-0 bg-transparent p-0 block"
+                                 />
+                               </div>
+                             </div>
+                             <div className="space-y-1.5">
+                               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Box Fill</label>
+                               <div className="h-9 w-full rounded-lg overflow-hidden border border-white/10 p-0.5 bg-black/40 hover:border-white/20 transition-colors">
+                                 <input type="color"
+                                   value={cs.backgroundColor || sub.backgroundColor || '#000000'}
+                                   onChange={(e) => applyWordStyle('backgroundColor', e.target.value)}
+                                   className="w-full h-full cursor-pointer rounded-md border-0 bg-transparent p-0 block"
+                                 />
+                               </div>
+                             </div>
+                           </div>
+
+                           {/* Bold + BG Opacity */}
+                           <div className="bg-white/[0.02] border border-white/5 p-3.5 rounded-xl grid grid-cols-2 gap-4 items-center">
+                             <label className="flex items-center gap-2 cursor-pointer group">
+                               <div className={`w-4 h-4 rounded flex items-center justify-center border transition-colors ${cs.fontWeight === 'bold' ? 'bg-indigo-500 border-indigo-500' : 'bg-black/40 border-white/20 group-hover:border-white/40'}`}>
+                                 {cs.fontWeight === 'bold' && <svg className="w-3 h-3 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7"/></svg>}
+                               </div>
+                               <input type="checkbox" className="hidden"
+                                 checked={cs.fontWeight === 'bold'}
+                                 onChange={(e) => applyWordStyle('fontWeight', e.target.checked ? 'bold' : 'normal')}
+                               />
+                               <span className="text-xs font-semibold text-slate-300">Bold Weight</span>
+                             </label>
+                             <div className="space-y-2">
+                               <div className="flex justify-between">
+                                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">BG Opacity</label>
+                                 <span className="text-[10px] font-mono text-indigo-400">{cs.backgroundOpacity ?? sub.backgroundOpacity ?? 60}%</span>
+                               </div>
+                               <input type="range" min="0" max="100"
+                                 value={cs.backgroundOpacity ?? sub.backgroundOpacity ?? 60}
+                                 onChange={(e) => applyWordStyle('backgroundOpacity', Number(e.target.value))}
+                                 className="w-full h-1 bg-white/10 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                               />
+                             </div>
+                           </div>
+
+                           {/* Action buttons */}
+                           <div className="pt-1 flex flex-col gap-2">
+                             <button
+                               onClick={(e) => { const b = e.currentTarget; const orig = b.innerText; b.innerText = 'Applied!'; setTimeout(() => { b.innerText = orig; }, 1800); }}
+                               className="w-full py-2.5 bg-indigo-600/20 hover:bg-indigo-600/30 active:bg-indigo-600/40 border border-indigo-500/50 text-xs font-bold rounded-lg text-indigo-300 transition-all"
+                             >Apply to This Word Only</button>
+                             <button
+                               onClick={(e) => { applyToAllWords(); const b = e.currentTarget; const orig = b.innerText; b.innerText = 'Applied to All!'; setTimeout(() => { b.innerText = orig; }, 1800); }}
+                               className="w-full py-2.5 bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 text-xs font-bold rounded-lg text-white transition-all"
+                             >Apply Style to All Words</button>
+                             <button
+                               onClick={(e) => {
+                                 if (selectedSubIndex !== null) {
+                                   const customizedSeg = subtitles[selectedSubIndex];
+                                   console.log(`[DONE CLICKED] Segment "${customizedSeg.text.substring(0, 30)}..." time: ${customizedSeg.start}-${customizedSeg.end}`);
+                                   if (customizedSeg.words) {
+                                     customizedSeg.words.forEach((w, i) => {
+                                       if (w.customStyle && (w.customStyle.xPx !== undefined || w.customStyle.yPx !== undefined)) {
+                                         console.log(`  - Word "${w.text}": customStyle=`, w.customStyle);
+                                       }
+                                     });
+                                   }
+                                   // Seek video to START of customized segment
+                                   if (videoRef.current) {
+                                     videoRef.current.currentTime = customizedSeg.start;
+                                     setCurrentTime(customizedSeg.start);
+                                     // Pause so user can see the customization
+                                     videoRef.current.pause();
+                                     setIsPlaying(false);
+                                   }
+                                 }
+                                 setCustomizationMode(false);
+                                 const b = e.currentTarget;
+                                 b.innerText = 'Saved! Press Play ▶️';
+                                 b.style.background = 'rgba(52,211,153,0.25)';
+                                 b.style.borderColor = 'rgba(52,211,153,0.5)';
+                                 setTimeout(() => { b.innerText = 'Done'; b.style.background = ''; b.style.borderColor = ''; }, 2000);
+                               }}
+                               className="w-full py-2.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-emerald-400 text-xs font-bold rounded-lg transition-all"
+                             >Done</button>
+                           </div>
+                         </div>
+                       );
+                     })()}
                    </div>
-                )}
+                 )}
               </div>
             )}
           </div>

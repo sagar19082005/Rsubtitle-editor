@@ -59,11 +59,21 @@ const WordByWordTyping = ({
         const idxToShow = activeIdx >= 0 ? activeIdx : 0;
         visible = [segment.words[idxToShow]];
       }
+    } else if (type === 'word-cards') {
+      // Editor: show only selected word; Playback: all words (render handles splitting)
+      if (enableInteraction && selectedWordIndex !== null && segment.words[selectedWordIndex]) {
+        visible = [segment.words[selectedWordIndex]];
+      } else {
+        visible = segment.words;
+      }
+    } else if (type === 'word-reveal') {
+      // Build-Up: ALL words always visible in layout; individual reveal state handled in render
+      visible = segment.words;
     } else if (enableInteraction || !isPlaying) {
       // Show full sentence when paused for styling
       visible = segment.words;
     } else if (type === 'typing-word') {
-      // Progressive typing
+      // Progressive typing — words appear and container grows
       visible = segment.words.filter(w => videoCurrentTime >= w.start);
     } else {
       // Karaoke (word-studio) or fallback - show all words
@@ -92,7 +102,7 @@ const WordByWordTyping = ({
         const segmentType = segment?.type || segment?.subtitleType || 'typing-word';
         if (wordStyle.backgroundOpacity !== undefined) {
             baseBgColor = defaults.backgroundColor || '#000000';
-        } else if (segmentType === 'word-type' && defaults.backgroundOpacity !== 0) {
+        } else if ((segmentType === 'word-type' || segmentType === 'word-reveal' || segmentType === 'word-cards') && defaults.backgroundOpacity !== 0) {
             baseBgColor = defaults.backgroundColor || '#000000';
             bgOpacity = bgOpacity !== undefined ? bgOpacity : (defaults.backgroundOpacity ?? 60) / 100;
         } else {
@@ -152,8 +162,164 @@ const WordByWordTyping = ({
   const containerBgOpacity = (segment?.backgroundOpacity ?? 60) / 100;
   const segmentType = segment?.type || segment?.subtitleType || 'typing-word';
   
-  // In word-type mode, the background should move with the individual word, not stay on the fixed container
-  const actualContainerBg = segmentType === 'word-type' ? 'transparent' : `rgba(${hexToRgb(containerBgColor).join(',')}, ${containerBgOpacity})`;
+  // word-type, word-reveal and word-cards all use transparent container; background is per-word instead
+  const actualContainerBg = (segmentType === 'word-type' || segmentType === 'word-reveal' || segmentType === 'word-cards') ? 'transparent' : `rgba(${hexToRgb(containerBgColor).join(',')}, ${containerBgOpacity})`;
+
+  // ── Word Cards: hybrid mode ─────────────────────────────────────────────
+  // A word floats as an independent card ONLY if it has been dragged to a custom
+  // position (xPx or yPx set). Words styled with color/font but NOT repositioned
+  // stay in the word-reveal build-up line, which still applies their custom colors.
+  if (segmentType === 'word-cards') {
+    // A word gets a floating card if it was dragged to a non-default position
+    const isWordPositioned = (word) => {
+      const cs = word.customStyle || {};
+      return (cs.xPx !== undefined) || (cs.yPx !== undefined);
+    };
+
+    // A word should remain visible if it has custom styling applied
+    const isWordStyled = (word) => {
+      const cs = word.customStyle || {};
+      return (cs.color !== undefined) || (cs.backgroundColor !== undefined) || 
+             (cs.size !== undefined) || (cs.fontFamily !== undefined) || 
+             (cs.fontWeight !== undefined) || (cs.backgroundOpacity !== undefined);
+    };
+
+    // ── EDITOR MODE ──────────────────────────────────────────────────────────
+    if (enableInteraction) {
+      const wordIdx = selectedWordIndex !== null ? selectedWordIndex : 0;
+      const word = segment.words?.[wordIdx];
+      if (!word) return null;
+      const ws = getWordStyle(word);
+      const wx = word.customStyle?.xPx || 0;
+      const wy = word.customStyle?.yPx || 0;
+
+      // Only show other words as floating reference if they have been POSITIONED
+      // (i.e. dragged away from default). Otherwise they'd all pile up at center.
+      const otherPositioned = (segment.words || []).filter((w, i) => {
+        if (i === wordIdx) return false;
+        return isWordPositioned(w);
+      });
+
+      return (
+        <div className="absolute inset-0 pointer-events-none">
+          {/* Already-positioned words — dimmed reference cards at their custom locations */}
+          {otherPositioned.map((w) => {
+            const wi = segment.words.indexOf(w);
+            const wStyle = getWordStyle(w);
+            const wx2 = w.customStyle?.xPx || 0;
+            const wy2 = w.customStyle?.yPx || 0;
+            return (
+              <div key={`edit-ref-${wi}`} className="absolute inset-0 flex justify-center items-end" style={{ paddingBottom: '15%' }}>
+                <div style={{ ...wStyle, display: 'inline-block', whiteSpace: 'nowrap', transform: `translate(${wx2}px, ${wy2}px)`, opacity: 0.55 }}>
+                  {w.text}
+                </div>
+              </div>
+            );
+          })}
+          {/* Current selected word — draggable + purple dashed outline */}
+          <div className="absolute inset-0 flex justify-center items-end" style={{ paddingBottom: '15%' }}>
+            <Draggable
+              nodeRef={containerRef}
+              position={{ x: wx, y: wy }}
+              onStop={(e, data) => { e.stopPropagation(); if (onWordDragStop) onWordDragStop(wordIdx, e, data); }}
+            >
+              <div
+                ref={containerRef}
+                className="pointer-events-auto cursor-grab active:cursor-grabbing"
+                style={{ ...ws, display: 'inline-block', whiteSpace: 'nowrap', outline: '2px dashed rgba(168,85,247,0.7)', outlineOffset: '4px' }}
+                onClick={(e) => handleWordClick(wordIdx, e)}
+              >
+                {word.text}
+              </div>
+            </Draggable>
+          </div>
+        </div>
+      );
+    }
+
+    // ── PLAYBACK MODE: hybrid render ───────────────────────────────────────
+    const allWords = segment.words || [];
+    const activeColor = segment.activeColor || '#34d399';
+    
+    // Debug log the segment and words
+    console.log(`[WORD-CARDS] Rendering segment, ${allWords.length} total words, currentTime=${videoCurrentTime.toFixed(2)}`);
+    
+    // Positioned or styled words: appear and STAY at their spot (or center if styled but not positioned)
+    // Unpositioned & unstyled words: show ONE AT A TIME at center-bottom (sequential ticker)
+    const persistentWords = allWords.filter(w => {
+      const isPos = isWordPositioned(w);
+      const isSty = isWordStyled(w);
+      if (isPos || isSty) {
+        console.log(`  - Word "${w.text}": positioned=${isPos}, styled=${isSty}, customStyle=`, w.customStyle);
+      }
+      return isPos || isSty;
+    });
+    const tickerWords = allWords.filter(w => !isWordPositioned(w) && !isWordStyled(w));
+
+    console.log(`[WORD-CARDS] Persistent words: ${persistentWords.length}, Ticker words: ${tickerWords.length}`);
+
+    // For ticker words: find the LAST word that has started = the current active one
+    const currentTickerWord = tickerWords.reduce((last, w) => {
+      return videoCurrentTime >= w.start ? w : last;
+    }, null);
+
+    return (
+      <div className="absolute inset-0 pointer-events-none">
+        {/* Persistent words (positioned or styled) — stay visible at their spot until segment ends */}
+        {persistentWords.map((word) => {
+          // Hide words before they start OR after segment ends
+          if (videoCurrentTime < word.start || videoCurrentTime >= segment.end) return null;
+          const wordIdx = allWords.indexOf(word);
+          const ws = getWordStyle(word);
+          const wx = word.customStyle?.xPx ?? 0;
+          const wy = word.customStyle?.yPx ?? 0;
+          const isPositioned = isWordPositioned(word);
+          
+          // Debug: log when a positioned word is rendered
+          if (wx !== 0 || wy !== 0) {
+            console.log(`[WORD-CARDS PLAYBACK] Word "${word.text}" at index ${wordIdx}: position (${wx}, ${wy})`, word.customStyle);
+          }
+          
+          return (
+            <div 
+              key={`wcard-p-${wordIdx}`} 
+              className="absolute inset-0 flex justify-center items-end" 
+              style={{ 
+                paddingBottom: '15%',
+                // Position the outer wrapper for positioned words
+                ...(isPositioned && { transform: `translate(${wx}px, ${wy}px)` })
+              }}
+            >
+              <div 
+                className={isPositioned ? "word-card-pop-positioned" : "word-card-pop"}
+                style={{ 
+                  ...ws, 
+                  display: 'inline-block', 
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {word.text}
+              </div>
+            </div>
+          );
+        })}
+
+        {/* Ticker words (unpositioned & unstyled) — ONE AT A TIME at center */}
+        {currentTickerWord && (() => {
+          const wordIdx = allWords.indexOf(currentTickerWord);
+          const ws = getWordStyle(currentTickerWord);
+          return (
+            <div key={`wcard-u-active-${wordIdx}`} className="absolute inset-0 flex justify-center items-end" style={{ paddingBottom: '15%' }}>
+              <div className="word-card-pop" style={{ ...ws, display: 'inline-block', whiteSpace: 'nowrap' }}>
+                {currentTickerWord.text}
+              </div>
+            </div>
+          );
+        })()}
+      </div>
+    );
+  }
+  // ── End Word Cards ────────────────────────────────────────────────────────
   
   return (
     <div className="absolute inset-0 pointer-events-none flex justify-center items-end pb-[15%]">
@@ -169,7 +335,7 @@ const WordByWordTyping = ({
           flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: '6px',
+          gap: segmentType === 'word-reveal' ? '0px' : '6px',
         }}
       >
         {visibleWords.map((word, index) => {
@@ -182,6 +348,43 @@ const WordByWordTyping = ({
           const mapKey = `${word.text}-${index}-${word.start}`;
 
           const activeColor = segment.activeColor || '#34d399'; // Emerald default
+
+          // ── Word Reveal (Build-Up) mode ──────────────────────────────────
+          // In this mode ALL words are always in the DOM so the layout never
+          // shifts. Words that haven't been spoken yet are invisible (but still
+          // take up space). Words are revealed with a pop animation as audio
+          // reaches them.  We use a unique key-suffix so React re-mounts the
+          // span (replaying the CSS animation) whenever a word first appears.
+          if (segmentType === 'word-reveal' && !enableInteraction) {
+            const isRevealed = videoCurrentTime >= word.start;
+            const revealKey = `${mapKey}-${isRevealed ? 'on' : 'off'}`;
+
+            return (
+              <span
+                key={revealKey}
+                className={`word-reveal-word ${
+                  isRevealed
+                    ? isActive ? 'word-reveal-active' : 'word-reveal-visible'
+                    : 'word-reveal-hidden'
+                }`}
+                onClick={(e) => handleWordClick(wordIndex, e)}
+                style={{
+                  ...wordStyle,
+                  display: 'inline-block',
+                  whiteSpace: 'nowrap',
+                  cursor: 'default',
+                  // Active spoken word gets the activeColor highlight
+                  ...(isRevealed && isActive && showActiveAnimation && {
+                    color: activeColor,
+                    textShadow: `0px 0px 12px ${activeColor}99, 0px 0px 4px ${activeColor}66`,
+                  }),
+                }}
+              >
+                {word.text}
+              </span>
+            );
+          }
+          // ── End Word Reveal ───────────────────────────────────────────────
 
           const scaleStr = isActive && showActiveAnimation ? 'scale(1.1)' : '';
           const translateStr = !draggableMode && (wordX !== 0 || wordY !== 0) ? `translate(${wordX}px, ${wordY}px)` : '';

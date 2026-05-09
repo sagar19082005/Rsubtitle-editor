@@ -126,7 +126,32 @@ function pad(n) {
   return String(n).padStart(2, '0');
 }
 
+// Get video dimensions using FFprobe
+async function getVideoDimensions(inputPath) {
+  return new Promise((resolve, reject) => {
+    ffmpeg.ffprobe(inputPath, (err, metadata) => {
+      if (err) return reject(err);
+      const video = metadata.streams.find(s => s.codec_type === 'video');
+      if (!video) return reject(new Error('No video stream found'));
+      resolve({
+        width: video.width,
+        height: video.height
+      });
+    });
+  });
+}
+
 async function burnASS(inputPath, segments, styles, outPath, subtitleType, vWidth = 1280, vHeight = 720) {
+  // Auto-detect video dimensions if not provided or using defaults
+  try {
+    const videoDims = await getVideoDimensions(inputPath);
+    vWidth = videoDims.width;
+    vHeight = videoDims.height;
+    console.log(`✓ Detected video resolution: ${vWidth}x${vHeight}`);
+  } catch (err) {
+    console.warn(`⚠ Could not detect video resolution, using defaults: ${vWidth}x${vHeight}`);
+  }
+
   return new Promise((resolve, reject) => {
     const tmpAss = inputPath + '.ass';
     
@@ -143,7 +168,7 @@ async function burnASS(inputPath, segments, styles, outPath, subtitleType, vWidt
             end: word.end,
             text: escapeASS(word.text),
             x: (vWidth / 2) + (word.customStyle?.xPx || segment.xPx || 0),
-            y: (vHeight * 0.85) + (word.customStyle?.yPx || segment.yPx || 0),
+            y: (vHeight * 0.90) + (word.customStyle?.yPx || segment.yPx || 0),
             color: hexToASS(word.customStyle?.color || segment.color || '#ffffff'),
             bgColor: hexToASS(word.customStyle?.backgroundColor || segment.backgroundColor || '#000000'),
             font: word.customStyle?.fontFamily || segment.fontFamily || 'Arial',
@@ -179,7 +204,7 @@ async function burnASS(inputPath, segments, styles, outPath, subtitleType, vWidt
               end: slotEnd,
               text: displayText,
               x: (vWidth / 2) + (segment.xPx || 0),
-              y: (vHeight * 0.85) + (segment.yPx || 0),
+              y: (vHeight * 0.90) + (segment.yPx || 0),
               color: hexToASS(baseColor),
               bgColor: hexToASS(segment.backgroundColor || '#000000'),
               font: segment.fontFamily || 'Arial',
@@ -190,7 +215,7 @@ async function burnASS(inputPath, segments, styles, outPath, subtitleType, vWidt
         } else {
            events.push({
              start: segment.start, end: segment.end, text: escapeASS(segment.text),
-             x: (vWidth / 2) + (segment.xPx || 0), y: (vHeight * 0.85) + (segment.yPx || 0)
+             x: (vWidth / 2) + (segment.xPx || 0), y: (vHeight * 0.90) + (segment.yPx || 0)
            });
         }
       } else if (segType === 'typing-word') {
@@ -212,7 +237,7 @@ async function burnASS(inputPath, segments, styles, outPath, subtitleType, vWidt
                  end: slotEnd,
                  text: displayText,
                  x: (vWidth / 2) + (segment.xPx || 0),
-                 y: (vHeight * 0.85) + (segment.yPx || 0),
+                 y: (vHeight * 0.90) + (segment.yPx || 0),
                  color: hexToASS(segment.color || '#ffffff'),
                  bgColor: hexToASS(segment.backgroundColor || '#000000'),
                  font: segment.fontFamily || 'Arial',
@@ -226,7 +251,7 @@ async function burnASS(inputPath, segments, styles, outPath, subtitleType, vWidt
               end: segment.end,
               text: escapeASS(segment.text),
               x: (vWidth / 2) + (segment.xPx || 0),
-              y: (vHeight * 0.85) + (segment.yPx || 0),
+              y: (vHeight * 0.90) + (segment.yPx || 0),
               color: hexToASS(segment.color || '#ffffff'),
               bgColor: hexToASS(segment.backgroundColor || '#000000'),
               font: segment.fontFamily || 'Arial',
@@ -240,7 +265,7 @@ async function burnASS(inputPath, segments, styles, outPath, subtitleType, vWidt
           end: segment.end,
           text: escapeASS(segment.text),
           x: (vWidth / 2) + (segment.xPx || 0),
-          y: (vHeight * 0.85) + (segment.yPx || 0),
+          y: (vHeight * 0.90) + (segment.yPx || 0),
           color: hexToASS(segment.color || '#ffffff'),
           bgColor: hexToASS(segment.backgroundColor || '#000000'),
           font: segment.fontFamily || 'Arial',

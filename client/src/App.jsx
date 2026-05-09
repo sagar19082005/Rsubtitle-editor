@@ -244,7 +244,7 @@ export default function App() {
                  {previewSub && (
                    <div className="absolute inset-0 pointer-events-none overflow-hidden">
                      {(!previewSub.type || previewSub.type === 'full') ? (
-                          <div className="absolute inset-0 pointer-events-none flex justify-center items-end pb-[15%]">
+                          <div className="absolute inset-0 pointer-events-none flex justify-center items-start pt-[90%]">
                             <Draggable nodeRef={draggableSubRef} position={{x: previewSub.xPx || 0, y: previewSub.yPx || 0}} onStop={onDragStop} disabled={customizationMode}>
                                <div 
                                  ref={draggableSubRef}

@@ -327,21 +327,34 @@ const WordByWordTyping = ({
       const wy = word.customStyle?.yPx || 0;
 
       return (
-        <div className="absolute inset-0 pointer-events-none flex justify-center items-end" style={{ paddingBottom: '15%' }}>
-          <Draggable
-            nodeRef={containerRef}
-            position={{ x: wx, y: wy }}
-            onStop={(e, data) => { e.stopPropagation(); if (onWordDragStop) onWordDragStop(wordIdx, e, data); }}
-          >
-            <div
-              ref={containerRef}
-              className="pointer-events-auto cursor-grab active:cursor-grabbing"
-              style={{ ...ws, display: 'inline-block', whiteSpace: 'nowrap', outline: '2px dashed rgba(168,85,247,0.7)', outlineOffset: '4px' }}
-              onClick={(e) => { e.stopPropagation(); }}
-            >
-              {word.text}
+        <div className="absolute inset-0 pointer-events-none">
+          {/* Background shadow words - show all words faded for context */}
+          <div className="absolute inset-0 flex justify-center items-end" style={{ paddingBottom: '15%' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'center', alignItems: 'center', opacity: 0.3, maxWidth: '90%' }}>
+              {allWords.map((w, i) => (
+                <div key={`shadow-${i}`} style={{ fontSize: '14px', color: '#888' }}>
+                  {w.text}
+                </div>
+              ))}
             </div>
-          </Draggable>
+          </div>
+          {/* Current selected word - draggable with outline */}
+          <div className="absolute inset-0 flex justify-center items-end" style={{ paddingBottom: '15%' }}>
+            <Draggable
+              nodeRef={containerRef}
+              position={{ x: wx, y: wy }}
+              onStop={(e, data) => { e.stopPropagation(); if (onWordDragStop) onWordDragStop(wordIdx, e, data); }}
+            >
+              <div
+                ref={containerRef}
+                className="pointer-events-auto cursor-grab active:cursor-grabbing"
+                style={{ ...ws, display: 'inline-block', whiteSpace: 'nowrap', outline: '2px dashed rgba(168,85,247,0.7)', outlineOffset: '4px' }}
+                onClick={(e) => { e.stopPropagation(); }}
+              >
+                {word.text}
+              </div>
+            </Draggable>
+          </div>
         </div>
       );
     }
@@ -362,7 +375,7 @@ const WordByWordTyping = ({
     return (
       <div 
         className="absolute inset-0 pointer-events-none flex justify-center items-end" 
-        style={{ 
+        style={{
           paddingBottom: '15%',
           ...(isPositioned && { transform: `translate(${wx}px, ${wy}px)` })
         }}

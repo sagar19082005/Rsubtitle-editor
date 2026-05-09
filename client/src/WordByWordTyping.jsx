@@ -193,24 +193,23 @@ const WordByWordTyping = ({
       const wx = word.customStyle?.xPx || 0;
       const wy = word.customStyle?.yPx || 0;
 
-      // Only show other words as floating reference if they have been POSITIONED
-      // (i.e. dragged away from default). Otherwise they'd all pile up at center.
-      const otherPositioned = (segment.words || []).filter((w, i) => {
+      // Show all customized words (styled or positioned) as reference, excluding the selected one
+      const customizedWords = (segment.words || []).filter((w, i) => {
         if (i === wordIdx) return false;
-        return isWordPositioned(w);
+        return isWordStyled(w) || isWordPositioned(w);
       });
 
       return (
         <div className="absolute inset-0 pointer-events-none">
-          {/* Already-positioned words — dimmed reference cards at their custom locations */}
-          {otherPositioned.map((w) => {
+          {/* Customized words — dimmed reference cards at their custom locations */}
+          {customizedWords.map((w) => {
             const wi = segment.words.indexOf(w);
             const wStyle = getWordStyle(w);
             const wx2 = w.customStyle?.xPx || 0;
             const wy2 = w.customStyle?.yPx || 0;
             return (
               <div key={`edit-ref-${wi}`} className="absolute inset-0 flex justify-center items-end" style={{ paddingBottom: '15%' }}>
-                <div style={{ ...wStyle, display: 'inline-block', whiteSpace: 'nowrap', transform: `translate(${wx2}px, ${wy2}px)`, opacity: 0.55 }}>
+                <div style={{ ...wStyle, display: 'inline-block', whiteSpace: 'nowrap', transform: `translate(${wx2}px, ${wy2}px)`, opacity: 0.35 }}>
                   {w.text}
                 </div>
               </div>
@@ -241,22 +240,10 @@ const WordByWordTyping = ({
     const allWords = segment.words || [];
     const activeColor = segment.activeColor || '#34d399';
     
-    // Debug log the segment and words
-    console.log(`[WORD-CARDS] Rendering segment, ${allWords.length} total words, currentTime=${videoCurrentTime.toFixed(2)}`);
-    
     // Positioned or styled words: appear and STAY at their spot (or center if styled but not positioned)
     // Unpositioned & unstyled words: show ONE AT A TIME at center-bottom (sequential ticker)
-    const persistentWords = allWords.filter(w => {
-      const isPos = isWordPositioned(w);
-      const isSty = isWordStyled(w);
-      if (isPos || isSty) {
-        console.log(`  - Word "${w.text}": positioned=${isPos}, styled=${isSty}, customStyle=`, w.customStyle);
-      }
-      return isPos || isSty;
-    });
+    const persistentWords = allWords.filter(w => isWordPositioned(w) || isWordStyled(w));
     const tickerWords = allWords.filter(w => !isWordPositioned(w) && !isWordStyled(w));
-
-    console.log(`[WORD-CARDS] Persistent words: ${persistentWords.length}, Ticker words: ${tickerWords.length}`);
 
     // For ticker words: find the LAST word that has started = the current active one
     const currentTickerWord = tickerWords.reduce((last, w) => {
@@ -274,11 +261,6 @@ const WordByWordTyping = ({
           const wx = word.customStyle?.xPx ?? 0;
           const wy = word.customStyle?.yPx ?? 0;
           const isPositioned = isWordPositioned(word);
-          
-          // Debug: log when a positioned word is rendered
-          if (wx !== 0 || wy !== 0) {
-            console.log(`[WORD-CARDS PLAYBACK] Word "${word.text}" at index ${wordIdx}: position (${wx}, ${wy})`, word.customStyle);
-          }
           
           return (
             <div 
@@ -320,6 +302,85 @@ const WordByWordTyping = ({
     );
   }
   // ── End Word Cards ────────────────────────────────────────────────────────
+
+  // ── Word Type (One Word at a Time): similar to word-cards but shows ONE word ────
+  if (segmentType === 'word-type') {
+    const allWords = segment.words || [];
+    const isWordPositioned = (word) => {
+      const cs = word.customStyle || {};
+      return (cs.xPx !== undefined) || (cs.yPx !== undefined);
+    };
+    const isWordStyled = (word) => {
+      const cs = word.customStyle || {};
+      return (cs.color !== undefined) || (cs.backgroundColor !== undefined) || 
+             (cs.size !== undefined) || (cs.fontFamily !== undefined) || 
+             (cs.fontWeight !== undefined) || (cs.backgroundOpacity !== undefined);
+    };
+
+    // ── EDITOR MODE ──────────────────────────────────────────────────────────
+    if (enableInteraction) {
+      const wordIdx = selectedWordIndex !== null ? selectedWordIndex : 0;
+      const word = allWords?.[wordIdx];
+      if (!word) return null;
+      const ws = getWordStyle(word);
+      const wx = word.customStyle?.xPx || 0;
+      const wy = word.customStyle?.yPx || 0;
+
+      return (
+        <div className="absolute inset-0 pointer-events-none flex justify-center items-end" style={{ paddingBottom: '15%' }}>
+          <Draggable
+            nodeRef={containerRef}
+            position={{ x: wx, y: wy }}
+            onStop={(e, data) => { e.stopPropagation(); if (onWordDragStop) onWordDragStop(wordIdx, e, data); }}
+          >
+            <div
+              ref={containerRef}
+              className="pointer-events-auto cursor-grab active:cursor-grabbing"
+              style={{ ...ws, display: 'inline-block', whiteSpace: 'nowrap', outline: '2px dashed rgba(168,85,247,0.7)', outlineOffset: '4px' }}
+              onClick={(e) => { e.stopPropagation(); }}
+            >
+              {word.text}
+            </div>
+          </Draggable>
+        </div>
+      );
+    }
+
+    // ── PLAYBACK MODE ─────────────────────────────────────────────────────────
+    const currentWord = allWords.reduce((last, w) => {
+      return videoCurrentTime >= w.start ? w : last;
+    }, null);
+
+    if (!currentWord || videoCurrentTime >= segment.end) return null;
+
+    const wordIdx = allWords.indexOf(currentWord);
+    const ws = getWordStyle(currentWord);
+    const wx = currentWord.customStyle?.xPx ?? 0;
+    const wy = currentWord.customStyle?.yPx ?? 0;
+    const isPositioned = isWordPositioned(currentWord);
+
+    return (
+      <div 
+        className="absolute inset-0 pointer-events-none flex justify-center items-end" 
+        style={{ 
+          paddingBottom: '15%',
+          ...(isPositioned && { transform: `translate(${wx}px, ${wy}px)` })
+        }}
+      >
+        <div 
+          className={isPositioned ? "word-card-pop-positioned" : "word-card-pop"}
+          style={{ 
+            ...ws, 
+            display: 'inline-block', 
+            whiteSpace: 'nowrap'
+          }}
+        >
+          {currentWord.text}
+        </div>
+      </div>
+    );
+  }
+  // ── End Word Type ────────────────────────────────────────────────────────────
   
   return (
     <div className="absolute inset-0 pointer-events-none flex justify-center items-end pb-[15%]">

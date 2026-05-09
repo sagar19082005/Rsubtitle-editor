@@ -167,8 +167,8 @@ export default function App() {
           </div>
         </aside>
 
-        {/* Words Panel â€” appears beside Captions when word-cards type is selected */}
-        {selectedSubIndex !== null && subtitles[selectedSubIndex]?.type === 'word-cards' && (() => {
+        {/* Words Panel — appears beside Captions when word-cards or word-type is selected */}
+        {selectedSubIndex !== null && (subtitles[selectedSubIndex]?.type === 'word-cards' || subtitles[selectedSubIndex]?.type === 'word-type') && (() => {
           const seg = subtitles[selectedSubIndex];
           const words = seg?.words || [];
           return (
@@ -375,8 +375,15 @@ export default function App() {
                         >
                           <option value="Inter">Inter</option>
                           <option value="Arial">Arial</option>
+                          <option value="Helvetica">Helvetica</option>
                           <option value="Georgia">Georgia</option>
+                          <option value="Times New Roman">Times New Roman</option>
                           <option value="Verdana">Verdana</option>
+                          <option value="Trebuchet MS">Trebuchet MS</option>
+                          <option value="Courier New">Courier New</option>
+                          <option value="Tahoma">Tahoma</option>
+                          <option value="Palatino">Palatino</option>
+                          <option value="Garamond">Garamond</option>
                           <option value="Impact">Impact</option>
                         </select>
                       </div>
@@ -515,7 +522,7 @@ export default function App() {
                            <MousePointer2 size={16} />
                          </div>
                          <p className="text-[13px] font-medium text-slate-300 leading-snug">
-                           {subtitles[selectedSubIndex].type === 'word-cards'
+                           {(subtitles[selectedSubIndex].type === 'word-cards' || subtitles[selectedSubIndex].type === 'word-type')
                              ? 'Select a word from the Words panel on the left to start styling it.'
                              : 'Click any word in the video preview to style it independently.'}
                          </p>
@@ -547,8 +554,15 @@ export default function App() {
                              >
                                <option value="Inter">Inter</option>
                                <option value="Arial">Arial</option>
+                               <option value="Helvetica">Helvetica</option>
                                <option value="Georgia">Georgia</option>
+                               <option value="Times New Roman">Times New Roman</option>
                                <option value="Verdana">Verdana</option>
+                               <option value="Trebuchet MS">Trebuchet MS</option>
+                               <option value="Courier New">Courier New</option>
+                               <option value="Tahoma">Tahoma</option>
+                               <option value="Palatino">Palatino</option>
+                               <option value="Garamond">Garamond</option>
                                <option value="Impact">Impact</option>
                              </select>
                            </div>
@@ -629,14 +643,6 @@ export default function App() {
                                onClick={(e) => {
                                  if (selectedSubIndex !== null) {
                                    const customizedSeg = subtitles[selectedSubIndex];
-                                   console.log(`[DONE CLICKED] Segment "${customizedSeg.text.substring(0, 30)}..." time: ${customizedSeg.start}-${customizedSeg.end}`);
-                                   if (customizedSeg.words) {
-                                     customizedSeg.words.forEach((w, i) => {
-                                       if (w.customStyle && (w.customStyle.xPx !== undefined || w.customStyle.yPx !== undefined)) {
-                                         console.log(`  - Word "${w.text}": customStyle=`, w.customStyle);
-                                       }
-                                     });
-                                   }
                                    // Seek video to START of customized segment
                                    if (videoRef.current) {
                                      videoRef.current.currentTime = customizedSeg.start;

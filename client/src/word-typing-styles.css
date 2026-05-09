@@ -198,6 +198,89 @@
   box-shadow: 0 0 16px rgba(100, 150, 255, 0.6);
 }
 
+/* ===== FONT FAMILY OPTIONS ===== */
+/* Subtitle Font Families */
+.subtitle-arial {
+  font-family: Arial, sans-serif;
+}
+
+.subtitle-helvetica {
+  font-family: Helvetica, sans-serif;
+}
+
+.subtitle-georgia {
+  font-family: Georgia, serif;
+}
+
+.subtitle-times-new-roman {
+  font-family: 'Times New Roman', serif;
+}
+
+.subtitle-verdana {
+  font-family: Verdana, sans-serif;
+}
+
+.subtitle-trebuchet {
+  font-family: 'Trebuchet MS', sans-serif;
+}
+
+.subtitle-courier {
+  font-family: 'Courier New', monospace;
+}
+
+.subtitle-tahoma {
+  font-family: Tahoma, sans-serif;
+}
+
+.subtitle-palatino {
+  font-family: Palatino, serif;
+}
+
+.subtitle-garamond {
+  font-family: Garamond, serif;
+}
+
+/* Word Font Families */
+.word-arial {
+  font-family: Arial, sans-serif;
+}
+
+.word-helvetica {
+  font-family: Helvetica, sans-serif;
+}
+
+.word-georgia {
+  font-family: Georgia, serif;
+}
+
+.word-times-new-roman {
+  font-family: 'Times New Roman', serif;
+}
+
+.word-verdana {
+  font-family: Verdana, sans-serif;
+}
+
+.word-trebuchet {
+  font-family: 'Trebuchet MS', sans-serif;
+}
+
+.word-courier {
+  font-family: 'Courier New', monospace;
+}
+
+.word-tahoma {
+  font-family: Tahoma, sans-serif;
+}
+
+.word-palatino {
+  font-family: Palatino, serif;
+}
+
+.word-garamond {
+  font-family: Garamond, serif;
+}
+
 .word-studio-container:hover {
   filter: brightness(1.15);
   transform: scale(1.02);
